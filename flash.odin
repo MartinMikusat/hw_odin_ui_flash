@@ -83,6 +83,9 @@ State :: struct {
 
 state_init :: proc(state: ^State, allocator := context.allocator) {
 	assert(state != nil)
+	if state.allocator.procedure != nil || len(state.targets) > 0 || len(state.hints) > 0 || len(state.query) > 0 {
+		state_destroy(state)
+	}
 	state^ = State{allocator = allocator}
 	state.targets = make([dynamic]Labeled_Target, allocator)
 	state.hints = make([dynamic]Hint, allocator)
@@ -166,6 +169,8 @@ common_prefix_length :: proc(a, b: string) -> int {
 target_precedes :: proc(a, b: Labeled_Target, y_axis: Y_Axis_Direction) -> bool {
 	a_top, b_top := a.target.rect.y + a.target.rect.h, b.target.rect.y + b.target.rect.h
 	if y_axis == .Down {a_top, b_top = a.target.rect.y, b.target.rect.y}
+	if a_top != a_top {a_top = max(f64)}
+	if b_top != b_top {b_top = max(f64)}
 	if a_top != b_top {
 		if y_axis == .Up {return a_top > b_top}
 		return a_top < b_top
@@ -209,6 +214,8 @@ build_shortcut :: proc(
 	allocator: mem.Allocator,
 ) -> string {
 	normalized := targets[target_index].normalized
+	max_len := max(maximum, 0)
+	if len(normalized) == 0 || max_len == 0 {return ""}
 	selected := make([]bool, len(normalized), context.temp_allocator)
 	defer delete(selected, context.temp_allocator)
 	selected[0] = true
@@ -224,12 +231,12 @@ build_shortcut :: proc(
 		selected[index] = true
 		selected_count += 1
 	}
-	bytes := make([dynamic]u8, 0, min(maximum, selected_count), context.temp_allocator)
+	bytes := make([dynamic]u8, 0, min(max_len, selected_count), context.temp_allocator)
 	defer delete(bytes)
 	for value, index in normalized {
 		if !selected[index] {continue}
 		append(&bytes, u8(value))
-		if len(bytes) >= maximum {break}
+		if len(bytes) >= max_len {break}
 	}
 	return strings.clone(string(bytes[:]), allocator)
 }
